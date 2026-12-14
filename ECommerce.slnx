@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ECommerce.Gateway/ECommerce.Gateway.csproj" />
+  <Project Path="ECommerce.Orders/ECommerce.Orders.csproj" />
+  <Project Path="ECommerce.Products/ECommerce.Products.csproj" />
+</Solution>

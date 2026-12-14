@@ -1,0 +1,34 @@
+.env
+.env.*
+**/.env
+**/.env.*
+# macOS
+.DS_Store
+
+# Environment variables
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Next.js
+node_modules/
+.next/
+out/
+coverage/
+
+# IDE
+.vscode/
+.idea/
+
+# Certificates and secrets
+*.pem
+*.pfx
+secrets.json

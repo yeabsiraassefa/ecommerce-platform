@@ -1,0 +1,21 @@
+# Compile Orders using the .NET SDK.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY . .
+
+RUN dotnet publish ECommerce.Orders/ECommerce.Orders.csproj \
+    -c Release \
+    -o /out \
+    /p:UseAppHost=false
+
+# Put the published app into the runtime image.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+
+COPY --from=build /out .
+
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "ECommerce.Orders.dll"]

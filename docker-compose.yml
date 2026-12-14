@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: localdevpassword
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    # Check whether PostgreSQL is accepting connections.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecommerce -d ecommerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  products:
+    # Use the main folder as context, with Products' Dockerfile.
+    build:
+      context: .
+      dockerfile: ECommerce.Products/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+
+      # Inside Docker, reach the database using its service name.
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=ecommerce;Username=ecommerce;Password=localdevpassword"
+
+      Auth0__Domain: dev-n8tsop7scekor0fr.eu.auth0.com
+      Auth0__Audience: https://ecommerce-products
+    ports:
+      - "127.0.0.1:5101:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  orders:
+    build:
+      context: .
+      dockerfile: ECommerce.Orders/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=ecommerce;Username=ecommerce;Password=localdevpassword"
+
+      # Orders calls the Products container.
+      Services__ProductsBaseUrl: http://products:8080/
+
+      Auth0__Domain: dev-n8tsop7scekor0fr.eu.auth0.com
+      Auth0__Audience: https://ecommerce-orders
+      Auth0__ProductsAudience: https://ecommerce-products
+
+      # Read Orders' credentials from the root .env file.
+      Auth0__ClientId: ${ORDERS_CLIENT_ID:?Set ORDERS_CLIENT_ID in .env}
+      Auth0__ClientSecret: ${ORDERS_CLIENT_SECRET:?Set ORDERS_CLIENT_SECRET in .env}
+    ports:
+      - "127.0.0.1:5102:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      products:
+        condition: service_started
+
+  gateway:
+    build:
+      context: .
+      dockerfile: ECommerce.Gateway/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+
+      # Reach the APIs by their Compose service names.
+      Services__ProductsBaseUrl: http://products:8080/
+      Services__OrdersBaseUrl: http://orders:8080/
+
+      Auth0__Domain: dev-n8tsop7scekor0fr.eu.auth0.com
+      Auth0__Audience: https://ecommerce-gateway
+      Auth0__ProductsAudience: https://ecommerce-products
+      Auth0__OrdersAudience: https://ecommerce-orders
+
+      # Read Gateway's credentials from the root .env file.
+      Auth0__ClientId: ${GATEWAY_CLIENT_ID:?Set GATEWAY_CLIENT_ID in .env}
+      Auth0__ClientSecret: ${GATEWAY_CLIENT_SECRET:?Set GATEWAY_CLIENT_SECRET in .env}
+    ports:
+      - "127.0.0.1:5100:8080"
+    depends_on:
+      products:
+        condition: service_started
+      orders:
+        condition: service_started
+  
+  web:
+      # Build using the Dockerfile inside ecommerce-web.
+      build:
+        context: ./ecommerce-web
+        dockerfile: Dockerfile
+
+      # Load the web app's existing Auth0 settings at startup.
+      env_file:
+        - ./ecommerce-web/.env.local
+
+      environment:
+        NODE_ENV: production
+        PORT: "3000"
+        HOSTNAME: "0.0.0.0"
+
+      # Open the web app through localhost:3000 on your Mac.
+      ports:
+        - "127.0.0.1:3000:3000"
+
+      depends_on:
+        gateway:
+          condition: service_started
+
+volumes:
+  postgres_data:
