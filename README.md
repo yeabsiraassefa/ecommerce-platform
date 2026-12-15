@@ -1,22 +1,17 @@
-# E-Commerce Docker
+# E-commerce platform
 
-## Run
-Requires Docker Desktop, internet access and Auth0 configuration.
+A Next.js web app signs users in through Auth0. An ASP.NET Core gateway routes requests to two services backed by PostgreSQL. Products manages the catalogue and categories. Orders calls Products to look up catalogue items when handling orders.
 
-1. Copy `.env.example` to `.env` and fill in the M2M credentials.
-2. Copy `ecommerce-web/.env.local.example` to
-   `ecommerce-web/.env.local` and fill in the web application's values.
-3. Generate AUTH0_SECRET using `openssl rand -hex 32`.
-4. Run `docker compose up -d --build`.
-5. Open http://localhost:3000 and sign in with Google.
-6. Copy the access token and use it as a Bearer token when calling
-   Gateway at http://localhost:5100/api.
+## How a request travels
 
-Actual Auth0 credentials are intentionally excluded from this submission.
-The current tenant is configured in Compose and API appsettings files.
-If using another tenant, update Auth0 domain settings there as well.
+1. The user signs in with Google and receives an access token for the gateway.
+2. The [gateway controller](ECommerce.Gateway/Controllers/GatewayController.cs) routes requests under `/api/products`, `/api/categories` and `/api/orders`.
+3. The gateway obtains a machine-to-machine (M2M) token for the destination API. Orders uses its own M2M credentials when calling Products.
 
-## Auth0 setup
+The user token and service tokens have different audiences. The [Auth0 actions](auth0/) pass the user's name and email through the service calls.
+
+## Configure Auth0
+
 Register three RS256 APIs with these identifiers:
 - https://ecommerce-gateway
 - https://ecommerce-products
@@ -35,35 +30,53 @@ Create and authorize these M2M applications:
 For Products and Orders, use per-application client access authorization.
 These internal APIs do not require user-delegated access.
 
-Deploy auth0/post-login.js as a Post Login Action and attach it to
-the Post Login flow. Deploy auth0/credentials-exchange.js as a
+Deploy `auth0/post-login.js` as a Post Login Action and attach it to
+the Post Login flow. Deploy `auth0/credentials-exchange.js` as a
 Credentials Exchange Action and attach it to the Machine to Machine
 flow. Apply both flow changes.
 
-The login token contains name and email_address. Internal M2M tokens
-carry the name as https://ecommerce/claims/name and email as
-email_address. The token services support the namespaced name claim.
+The login token contains `name` and `email_address`. Internal tokens use `https://ecommerce/claims/name` and `email_address`.
 
-## Services
-- Web: localhost:3000
-- Gateway: localhost:5100
-- Products: localhost:5101
-- Orders: localhost:5102
-- PostgreSQL: localhost:5433
+## Run locally
 
-Containers communicate over the Compose network using service names.
-PostgreSQL data persists in the postgres_data volume.
-Both database contexts apply their existing migrations at startup.
-A fresh database starts empty; create a category before a product.
+Use Docker Desktop with Compose and an internet connection. From the repository root, create the local configuration files.
 
-## Verification
-All required product, category and order routes were tested through
-Gateway. Token rejection, M2M calls, name/email forwarding, Google login,
-and startup against a fresh PostgreSQL volume were also tested.
+```bash
+cp .env.example .env
+cp ecommerce-web/.env.local.example ecommerce-web/.env.local
+openssl rand -hex 32
+```
 
-## Stop and inspect
-- docker compose ps
-- docker compose logs
-- docker compose down
+Set the gateway and order service credentials in `.env`. Put the generated value in `AUTH0_SECRET` in `ecommerce-web/.env.local` and complete the remaining web application settings. If you use another tenant, update the Auth0 domains in `docker-compose.yml` and the API `appsettings.json` files. Keep both local environment files out of Git.
 
-Do not add -v to down unless you intend to delete the database volume.
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+| Component | Local address |
+| --- | --- |
+| Web app | http://localhost:3000 |
+| Gateway | http://localhost:5100/api |
+| Products | http://localhost:5101 |
+| Orders | http://localhost:5102 |
+| PostgreSQL | `localhost:5433` |
+
+Both database contexts apply migrations at startup. A new catalogue is empty. Create a category before adding a product.
+
+## Check the gateway
+
+Sign in at http://localhost:3000 and copy the gateway access token. In Bash, run the following and paste the token at the prompt.
+
+```bash
+read -rs -p "Gateway access token: " TOKEN
+echo
+curl -i http://localhost:5100/api/products -H "Authorization: Bearer $TOKEN"
+unset TOKEN
+```
+
+Repeat the request without the authorization header to check that the gateway rejects it. Use `docker compose logs` to inspect service calls.
+
+## Stop the stack
+
+`docker compose down` stops the containers and preserves the `postgres_data` volume. Adding `-v` deletes the database volume.
